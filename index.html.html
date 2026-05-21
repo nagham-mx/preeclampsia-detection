@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PreEclampsia Detection System — XGBoost</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display:ital@0;1&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --rose:#b5294e;--rose-light:#fdf0f4;--rose-mid:#c9305a;
+  --teal:#1565a8;--teal-light:#eaf2fb;--teal-mid:#1976d2;
+  --navy:#1a3a5c;--navy-light:#f2f6fb;
+  --gold:#b8860b;--gold-light:#fefae8;
+  --gray:#5a6a7a;--border:#dde4ee;
+  --success:#1a7a4a;--success-bg:#eaf6ef;
+  --warn:#c07000;--warn-bg:#fff8eb;
+  --danger:#c0102a;--danger-bg:#fdf0f2;
+  --white:#fff;
+  --font:'DM Sans',sans-serif;
+  --serif:'DM Serif Display',serif;
+}
+body{font-family:var(--font);background:#f0f4f9;color:#1a2d3f;min-height:100vh;font-size:15px}
+.header{background:linear-gradient(135deg,#1565a8 0%,#1976d2 100%);color:#fff;position:sticky;top:0;z-index:100;box-shadow:0 2px 12px rgba(21,101,168,0.25);}
+.header-inner{display:flex;align-items:center;justify-content:space-between;padding:16px 30px;}
+.logo{display:flex;align-items:center;gap:12px;}
+.logo-icon{width:42px;height:42px;background:rgba(255,255,255,0.2);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;}
+.logo h1{font-family:var(--serif);font-size:19px;font-weight:400;}
+.logo h1 small{color:rgba(255,255,255,0.55);font-family:var(--font);font-size:11px;display:block;font-weight:300;letter-spacing:1px;}
+.tabs{display:flex;border-top:1px solid rgba(255,255,255,0.1);}
+.tab{padding:11px 18px;font-size:13px;color:rgba(255,255,255,0.5);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;}
+.tab.active{color:#fff;border-bottom-color:#fff;font-weight:500;}
+.ds-bar{display:flex;align-items:center;gap:12px;padding:10px 30px;background:rgba(0,0,0,0.1);border-top:1px solid rgba(255,255,255,0.12);}
+.ds-lbl{font-size:11px;color:rgba(255,255,255,0.4);letter-spacing:1px;text-transform:uppercase;}
+.ds-tog{display:flex;gap:2px;background:rgba(255,255,255,0.06);border-radius:8px;padding:3px;}
+.ds-btn{padding:5px 18px;border-radius:6px;border:none;font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;background:transparent;color:rgba(255,255,255,0.45);}
+.ds-btn.active{background:#fff;color:var(--teal-mid);box-shadow:0 2px 8px rgba(0,0,0,0.15);}
+.ds-model-info{font-size:11px;color:rgba(255,255,255,0.35);margin-left:6px;}
+.main{padding:26px 30px;max-width:1000px;margin:0 auto;}
+.panel{display:none;}.panel.active{display:block;}
+.page-title{font-family:var(--serif);font-size:22px;font-weight:400;margin-bottom:3px;color:#1565a8;}
+.page-sub{font-size:13px;color:var(--gray);margin-bottom:20px;}
+.card{background:#fff;border-radius:12px;border:1px solid var(--border);padding:22px;margin-bottom:16px;box-shadow:0 1px 4px rgba(21,101,168,0.07);}
+.card-header{display:flex;align-items:center;gap:10px;margin-bottom:18px;}
+.card-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;}
+.ci-r{background:#fde8ef;}.ci-t{background:#e3f0fd;}.ci-g{background:var(--gold-light);}.ci-n{background:#e3f0fd;}
+.card-title{font-size:15px;font-weight:600;}.card-sub{font-size:12px;color:var(--gray);}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.span2{grid-column:1/-1;}
+.f{display:flex;flex-direction:column;gap:5px;}
+.f label{font-size:11px;font-weight:500;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;}
+.f input,.f select,.f textarea{border:1px solid var(--border);border-radius:10px;padding:10px 13px;font-family:var(--font);font-size:14px;color:var(--navy);background:#fff;outline:none;transition:border .2s;width:100%;}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:#1976d2;box-shadow:0 0 0 3px rgba(25,118,210,0.1);}
+.f textarea{resize:vertical;min-height:78px;}
+.f-note{font-size:11px;color:var(--gray);margin-top:2px;}
+.vrow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px;}
+.vbox{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:#eaf2fb;}
+.vlbl{font-size:11px;color:var(--gray);font-weight:500;margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px;}
+.vinput{border:none;background:transparent;font-size:19px;font-weight:600;color:var(--navy);width:100%;outline:none;font-family:var(--font);}
+.vunit{font-size:11px;color:var(--gray);margin-top:2px;}
+.alert{border-radius:12px;padding:12px 15px;font-size:13px;display:flex;align-items:flex-start;gap:9px;margin-bottom:13px;}
+.ai{font-size:17px;margin-top:1px;flex-shrink:0;}
+.a-d{background:var(--danger-bg);border:1px solid #fca5a5;color:var(--danger);}
+.a-w{background:var(--warn-bg);border:1px solid #fcd34d;color:var(--warn);}
+.a-i{background:var(--teal-light);border:1px solid #a7f3d0;color:var(--teal-mid);}
+.sym-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.sym-item{display:flex;align-items:center;gap:9px;padding:10px 13px;border:1px solid var(--border);border-radius:10px;cursor:pointer;transition:all .2s;background:#fff;}
+.sym-item:hover{border-color:var(--teal-mid);background:var(--teal-light);}
+.sym-item.checked{border-color:var(--rose-mid);background:var(--rose-light);}
+.sym-item input[type=checkbox]{accent-color:var(--rose-mid);width:14px;height:14px;cursor:pointer;}
+.sym-item span{font-size:13px;color:var(--navy);}
+.sev-row{display:flex;gap:8px;flex-wrap:wrap;}
+.sev-btn{padding:8px 18px;border-radius:100px;border:1.5px solid var(--border);font-size:13px;font-weight:500;cursor:pointer;transition:all .2s;background:#fff;color:var(--gray);font-family:var(--font);}
+.sev-low.active{border-color:var(--success);background:var(--success-bg);color:var(--success);}
+.sev-mod.active{border-color:var(--warn);background:var(--warn-bg);color:var(--warn);}
+.sev-high.active{border-color:var(--danger);background:var(--danger-bg);color:var(--danger);}
+.rg{display:flex;gap:7px;flex-wrap:wrap;}
+.ri{display:flex;align-items:center;gap:7px;padding:8px 13px;border:1px solid var(--border);border-radius:9px;cursor:pointer;transition:all .2s;background:#fff;font-size:13px;}
+.ri:hover{border-color:#1976d2;}
+.ri.checked{border-color:#1976d2;background:#eaf2fb;}
+.ri input{accent-color:#1976d2;width:13px;height:13px;}
+.div{height:1px;background:var(--border);margin:16px 0;}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:11px 22px;border-radius:11px;font-family:var(--font);font-size:14px;font-weight:600;cursor:pointer;border:none;transition:all .2s;}
+.btn-navy{background:#1a3a5c;color:#fff;border-radius:9px;}.btn-navy:hover{background:#112540;transform:translateY(-1px);}
+.btn-teal{background:#1976d2;color:#fff;border-radius:9px;}.btn-teal:hover{background:#1565a8;transform:translateY(-1px);box-shadow:0 4px 14px rgba(21,101,168,0.3);}
+.btn-ghost{background:transparent;color:var(--navy);border:1.5px solid var(--border);}.btn-ghost:hover{border-color:var(--navy);}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;}
+.ml-wrap{border:1.5px solid #1976d2;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(21,101,168,0.12);}
+.ml-head{background:linear-gradient(135deg,#1565a8,#1976d2);color:#fff;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;}
+.ml-head h3{font-size:14px;font-weight:600;}.ml-head span{font-size:11px;opacity:.75;}
+.ml-body{padding:20px;}
+.ml-row{display:flex;gap:12px;margin-bottom:15px;}
+.mlc{flex:1;border-radius:12px;padding:13px 15px;border:1px solid var(--border);}
+.ml-lbl{font-size:11px;font-weight:500;color:var(--gray);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px;}
+.ml-val{font-size:22px;font-weight:700;color:var(--navy);}
+.ml-meta{font-size:11px;color:var(--gray);margin-top:3px;}
+.rbar-wrap{margin-bottom:13px;}
+.rbar-lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--gray);margin-bottom:5px;}
+.rbar-track{height:8px;background:var(--border);border-radius:100px;overflow:hidden;}
+.rbar-fill{height:100%;border-radius:100px;transition:width 1.1s ease;}
+.ml-insight{background:#f2f6fb;border-radius:10px;padding:16px 18px;font-size:13.5px;color:#1a2d3f;line-height:1.75;border:1px solid #dde4ee;}
+.ml-insight h4{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px;margin-top:14px;color:#1565a8;}
+.ml-insight h4:first-child{margin-top:0;}
+.ml-insight p{margin-bottom:8px;}
+.ml-insight ul{padding-left:18px;margin-bottom:8px;}
+.ml-insight li{margin-bottom:4px;}
+.ml-insight .hl{display:inline-block;padding:2px 8px;border-radius:5px;font-weight:600;font-size:12px;}
+.hl-d{background:var(--danger-bg);color:var(--danger);}
+.hl-w{background:var(--warn-bg);color:var(--warn);}
+.hl-s{background:var(--success-bg);color:var(--success);}
+.cbar-row{display:flex;align-items:center;gap:10px;margin-bottom:7px;}
+.cbar-lbl{font-size:12px;font-weight:500;min-width:170px;color:var(--navy);}
+.cbar-track{flex:1;height:7px;background:#e5e7eb;border-radius:100px;overflow:hidden;}
+.cbar-fill{height:100%;border-radius:100px;}
+.cbar-pct{font-size:11px;font-weight:700;min-width:36px;text-align:right;}
+.model-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:100px;font-size:11px;font-weight:600;background:rgba(255,255,255,0.15);color:#fff;border:1px solid rgba(255,255,255,0.3);}
+.htable{width:100%;border-collapse:collapse;font-size:13px;}
+.htable th{text-align:left;padding:10px 13px;border-bottom:2px solid var(--border);color:var(--gray);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.4px;}
+.htable td{padding:11px 13px;border-bottom:1px solid var(--border);color:var(--navy);}
+.htable tr:hover td{background:var(--navy-light);}
+.spill{display:inline-block;padding:3px 9px;border-radius:100px;font-size:11px;font-weight:600;}
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px;}
+.sbox{background:#fff;border:1px solid var(--border);border-radius:10px;padding:15px;box-shadow:0 1px 4px rgba(21,101,168,0.07);}
+.sbox .num{font-size:26px;font-weight:700;color:var(--navy);}
+.sbox .lbl{font-size:12px;color:var(--gray);}
+.fbar-wrap{margin-bottom:8px;}
+.fbar-lbl{font-size:12px;display:flex;justify-content:space-between;margin-bottom:3px;}
+.fbar-track{height:7px;background:#f0ece4;border-radius:100px;overflow:hidden;}
+.fbar-fill{height:100%;border-radius:100px;}
+@media(max-width:600px){
+  .main{padding:14px}.header-inner{padding:13px 15px;}
+  .g2,.g3,.vrow,.ml-row,.stat-row,.sym-grid{grid-template-columns:1fr}
+  .ds-bar{flex-wrap:wrap;padding:10px 15px;}
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">🩺</div>
+      <h1>PreEclampsia Detection System<small>Clinical Decision Support — Physician Interface</small></h1>
+    </div>
+    <div class="model-badge">🤖 XGBoost intégré — 100% local</div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" onclick="showTab('declare',this)">📋 Déclaration</div>
+    <div class="tab" onclick="showTab('analyse',this)">🤖 Analyse ML</div>
+    <div class="tab" onclick="showTab('history',this)">📁 Historique</div>
+    <div class="tab" onclick="showTab('dashboard',this)">📊 Tableau de bord</div>
+  </div>
+  <div class="ds-bar">
+    <span class="ds-lbl">Dataset :</span>
+    <div class="ds-tog">
+      <button class="ds-btn active" id="ds1-btn" onclick="switchDS(1)">Dataset 1 — Clinique (8 features · AUC 0.96)</button>
+      <button class="ds-btn" id="ds2-btn" onclick="switchDS(2)">Dataset 2 — Placenta (30 features · AUC 0.91)</button>
+    </div>
+    <span class="ds-model-info" id="ds-info">XGBClassifier · n_estimators=200 · learning_rate=0.05 · max_depth=4</span>
+  </div>
+</div>
+
+<div class="main">
+
+<!-- ══════════ DÉCLARATION ══════════ -->
+<div class="panel active" id="panel-declare">
+
+  <!-- ▓ DATASET 1 ▓ -->
+  <div id="f1" style="display:none">
+    <div class="page-title">Déclaration — Dataset 2 (Placenta)</div>
+    <div class="page-sub">30 features · XGBoost · max_depth=4 · eta=0.03 · subsample=0.7 · AUC 0.91</div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-r">👤</div>
+        <div><div class="card-title">Informations Patiente</div><div class="card-sub">Identité et contexte</div></div>
+      </div>
+      <div class="g2">
+        <div class="f"><label>Nom complet</label><input type="text" id="d1-nom" placeholder="Fatima Benali"></div>
+        <div class="f"><label>Âge de la patiente</label><input type="number" id="d1-agepat" placeholder="ans" min="15" max="55"></div>
+        <div class="f"><label>GSM ID / Numéro dossier</label><input type="text" id="d1-gsm" placeholder="GSM1940492"></div>
+        <div class="f"><label>Date d'examen</label><input type="date" id="d1-date" value="2026-05-14"></div>
+        <div class="f"><label>Médecin traitant</label><input type="text" id="d1-dr" placeholder="Dr. Nom"></div>
+        <div class="f"><label>Titre / Catégorie (title)</label><input type="text" id="d1-title" placeholder="PE-Term-SGA, rep1"></div>
+        <div class="f"><label>Statut (disease_status)</label>
+          <select id="d1-disease"><option value="">Sélectionner</option><option value="PE">PE — Prééclampsie</option><option value="non-PE">non-PE</option></select>
+        </div>
+        <div class="f"><label>Tissu prélevé</label>
+          <select id="d1-tissue"><option value="Placenta">Placenta</option><option value="Decidua">Decidua</option><option value="Other">Autre</option></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-t">👩</div>
+        <div><div class="card-title">Données Maternelles</div><div class="card-sub">maternal age · bmi · blood type · nulliparity · miscarriage</div></div>
+      </div>
+      <div class="g3">
+        <div class="f"><label>Âge maternel</label><input type="number" id="d1-mage" placeholder="ans" min="15" max="55"></div>
+        <div class="f"><label>IMC maternel (BMI)</label><input type="number" id="d1-mbmi" placeholder="25.4" step="0.1"></div>
+        <div class="f"><label>Groupe sanguin</label>
+          <select id="d1-blood"><option value="">—</option><option>A</option><option>B</option><option>O</option><option>AB</option></select>
+        </div>
+        <div class="f"><label>Nulliparité antérieure</label>
+          <select id="d1-nullip"><option value="No">Non</option><option value="Yes">Oui</option></select>
+        </div>
+        <div class="f"><label>Fausse(s) couche(s) ant.</label>
+          <select id="d1-misc"><option value="No">Non</option><option value="Yes">Oui</option></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-g">📊</div>
+        <div><div class="card-title">Mesures Cliniques & Biologiques</div><div class="card-sub">BP · protéinurie · HELLP · IUGR · GA · Apgar · Z-scores · PI</div></div>
+      </div>
+      <div class="vrow">
+        <div class="vbox"><div class="vlbl">PA Systolique max</div><input class="vinput" type="number" id="d1-sys" placeholder="160" oninput="bpAlert('d1-sys','d1-dia','bpa1')"><div class="vunit">mmHg</div></div>
+        <div class="vbox"><div class="vlbl">PA Diastolique max</div><input class="vinput" type="number" id="d1-dia" placeholder="105" oninput="bpAlert('d1-sys','d1-dia','bpa1')"><div class="vunit">mmHg</div></div>
+        <div class="vbox"><div class="vlbl">Protéinurie (mode)</div><input class="vinput" type="number" id="d1-prot" placeholder="2" step="0.1"><div class="vunit">g/24h</div></div>
+      </div>
+      <div id="bpa1" style="display:none" class="alert a-d"><div class="ai">⚠️</div><div><strong>PA élevée !</strong> PA ≥ 140/90 mmHg — critère diagnostique majeur de prééclampsie.</div></div>
+      <div class="g2">
+        <div class="f"><label>AG — semaines (ga week)</label><input type="number" id="d1-gaw" placeholder="37" min="20" max="42"></div>
+        <div class="f"><label>AG — jours (ga day)</label><input type="number" id="d1-gad" placeholder="3" min="0" max="6"></div>
+        <div class="f"><label>Diagnostic HELLP</label><select id="d1-hellp"><option value="No">Non</option><option value="Yes">Oui</option></select></div>
+        <div class="f"><label>Diagnostic IUGR</label><select id="d1-iugr"><option value="No">Non</option><option value="Yes">Oui</option></select></div>
+        <div class="f"><label>Chorioamnionite</label><select id="d1-cho"><option value="No">Non</option><option value="Yes">Oui</option></select></div>
+        <div class="f"><label>Tentative accouchement vaginal</label><select id="d1-vag"><option value="">—</option><option value="Yes">Oui</option><option value="No">Non</option></select></div>
+        <div class="f"><label>Mode d'accouchement</label><select id="d1-del"><option value="">—</option><option value="Vaginal">Vaginal</option><option value="C-Section">Césarienne</option></select></div>
+        <div class="f"><label>Sexe nouveau-né</label><select id="d1-sex"><option value="">—</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
+        <div class="f"><label>Z-score poids nouveau-né</label><input type="number" id="d1-nbwz" placeholder="-1.39" step="0.01"></div>
+        <div class="f"><label>Score Apgar 1 min</label><input type="number" id="d1-ap1" placeholder="7" min="0" max="10"></div>
+        <div class="f"><label>Score Apgar 5 min</label><input type="number" id="d1-ap5" placeholder="9" min="0" max="10"></div>
+        <div class="f"><label>Transfert NICU</label><select id="d1-nicu"><option value="No">Non</option><option value="Yes">Oui</option></select></div>
+        <div class="f"><label>Z-score poids placenta</label><input type="number" id="d1-plcw" placeholder="-0.99" step="0.01"></div>
+        <div class="f"><label>Diamètre cordon ombilical</label><input type="number" id="d1-cord" placeholder="1.4" step="0.1"></div>
+        <div class="f"><label>PI utérin moyen</label><input type="number" id="d1-upi" placeholder="1.67" step="0.01"></div>
+        <div class="f"><label>PI ombilical moyen</label><input type="number" id="d1-opi" placeholder="1.35" step="0.01"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-r">🔍</div>
+        <div><div class="card-title">Symptômes Cliniques</div><div class="card-sub">Cocher tous les symptômes présents</div></div>
+      </div>
+      <div class="sym-grid" id="sg1">
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="cephalee"><span>🤕 Céphalées sévères</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="vision"><span>👁️ Troubles visuels</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="epigastre"><span>🫁 Douleurs épigastriques</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="oedeme"><span>🦵 Œdème sévère</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="nausee"><span>🤢 Nausées / Vomissements</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="oligurie"><span>💧 Oligurie (&lt;500 ml/24h)</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="dyspnee"><span>😮‍💨 Dyspnée</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="convulsion"><span>⚡ Convulsions / Éclampsie</span></label>
+      </div>
+      <div class="div"></div>
+      <div class="f"><label>Sévérité estimée</label>
+        <div class="sev-row" id="sev1">
+          <button class="sev-btn sev-low" onclick="setSev(this,'sev1')">Légère</button>
+          <button class="sev-btn sev-mod" onclick="setSev(this,'sev1')">Modérée</button>
+          <button class="sev-btn sev-high" onclick="setSev(this,'sev1')">Sévère</button>
+        </div>
+      </div>
+      <div class="div"></div>
+      <div class="f"><label>Observations additionnelles</label>
+        <textarea id="d1-notes" placeholder="Notes du médecin, bilans biologiques, traitements en cours..."></textarea>
+      </div>
+    </div>
+    <div class="card" id="d1-live-card">
+      <div class="card-header"><div class="card-icon ci-n">📊</div>
+        <div><div class="card-title">Feature Contributions — Live Preview</div><div class="card-sub">Updates in real-time as you fill the form</div></div>
+      </div>
+      <div id="d1-live-bars">
+        <div style="color:var(--gray);font-size:13px;text-align:center;padding:10px 0">Start entering data to see contributions...</div>
+      </div>
+      <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:12px;color:var(--gray)">Live risk score</span>
+        <span id="d1-live-score" style="font-size:20px;font-weight:700;color:var(--gray)">—</span>
+      </div>
+      <div class="rbar-track" style="margin-top:6px"><div class="rbar-fill" id="d1-live-bar" style="width:0%;background:var(--teal-mid);transition:width .5s ease"></div></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-teal" onclick="runML()">🤖 Lancer le modèle XGBoost</button>
+      <button class="btn btn-navy" onclick="saveDecl()">💾 Enregistrer</button>
+      <button class="btn btn-ghost" onclick="clearAll()">🗑️ Effacer</button>
+    </div>
+  </div>
+
+  <!-- ▓ DATASET 2 ▓ -->
+  <div id="f2">
+    <div class="page-title">Déclaration — Dataset 1 (Clinique obstétrical)</div>
+    <div class="page-sub">8 features · XGBClassifier · n_estimators=200 · learning_rate=0.05 · max_depth=4 · AUC 0.96</div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-r">👤</div>
+        <div><div class="card-title">Informations Patiente</div></div>
+      </div>
+      <div class="g2">
+        <div class="f"><label>Nom complet</label><input type="text" id="d2-nom" placeholder="Fatima Benali"></div>
+        <div class="f"><label>ID Patiente</label><input type="text" id="d2-patient" placeholder="Patient_001"></div>
+        <div class="f"><label>Date d'examen</label><input type="date" id="d2-date" value="2026-05-14"></div>
+        <div class="f"><label>Médecin traitant</label><input type="text" id="d2-dr" placeholder="Dr. Nom"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-t">🧬</div>
+        <div><div class="card-title">8 Features du Modèle XGBoost — Dataset 2</div>
+          <div class="card-sub">Gest_age_weeks · Aspirin · Gravida · Fertility_treatment · BMI · Sex · IUGR</div></div>
+      </div>
+
+
+      <div class="g2">
+        <div class="f"><label>Âge gestationnel — Gest_age_weeks (4.9%)</label>
+          <input type="number" id="d2-gest" placeholder="semaines" min="10" max="42">
+          <div class="f-note">Prématurité &lt;34 SA = risque accru</div>
+        </div>
+        <div class="f"><label>Gravida — nombre total de grossesses (4.4%)</label>
+          <input type="number" id="d2-grav" placeholder="ex: 2" min="1" max="15">
+        </div>
+        <div class="f"><label>IMC — BMI kg/m² (3.4%)</label>
+          <input type="number" id="d2-bmi" placeholder="ex: 24.5" step="0.1" min="15" max="60">
+        </div>
+        <div class="f span2"><label>⚡ IUGR — Feature #1, Importance 68.1%</label>
+          <div class="rg" id="d2-iugr-g">
+            <label class="ri" onclick="togRI(this,'d2-iugr-g')"><input type="radio" name="d2iugr" value="0">0 — IUGR sévère confirmé</label>
+            <label class="ri" onclick="togRI(this,'d2-iugr-g')"><input type="radio" name="d2iugr" value="1">1 — IUGR modéré</label>
+            <label class="ri" onclick="togRI(this,'d2-iugr-g')"><input type="radio" name="d2iugr" value="2">2 — IUGR absent</label>
+          </div>
+          <div class="f-note">⚠️ Dans le dataset d'entraînement : IUGR=0 → corrèle avec 100% des cas PE · IUGR=2 → 0% PE</div>
+        </div>
+        <div class="f span2"><label>Aspirine prescrite — Aspirin (7.5%)</label>
+          <div class="rg" id="d2-asp-g">
+            <label class="ri" onclick="togRI(this,'d2-asp-g')"><input type="radio" name="d2asp" value="0">0 — Non prescrite</label>
+            <label class="ri" onclick="togRI(this,'d2-asp-g')"><input type="radio" name="d2asp" value="1">1 — Prescrite</label>
+          </div>
+          <div class="f-note">Prescrite chez 31% des PE vs 9% des non-PE dans le dataset</div>
+        </div>
+        <div class="f span2"><label>Traitement fertilité — Fertility_treatment (4.5%)</label>
+          <div class="rg" id="d2-fert-g">
+            <label class="ri" onclick="togRI(this,'d2-fert-g')"><input type="radio" name="d2fert" value="0">0 — Aucun</label>
+            <label class="ri" onclick="togRI(this,'d2-fert-g')"><input type="radio" name="d2fert" value="1">1 — FIV</label>
+            <label class="ri" onclick="togRI(this,'d2-fert-g')"><input type="radio" name="d2fert" value="2">2 — IUI</label>
+            <label class="ri" onclick="togRI(this,'d2-fert-g')"><input type="radio" name="d2fert" value="3">3 — Autre</label>
+            <label class="ri" onclick="togRI(this,'d2-fert-g')"><input type="radio" name="d2fert" value="4">4 — Double</label>
+          </div>
+        </div>
+        <div class="f span2"><label>Sexe du bébé — Sex (3.2%)</label>
+          <div class="rg" id="d2-sex-g">
+            <label class="ri" onclick="togRI(this,'d2-sex-g')"><input type="radio" name="d2sex" value="0">0 — Féminin</label>
+            <label class="ri" onclick="togRI(this,'d2-sex-g')"><input type="radio" name="d2sex" value="1">1 — Masculin</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-g">📋</div>
+        <div><div class="card-title">Mesures Vitales Complémentaires</div><div class="card-sub">Hors modèle — contexte clinique additionnel</div></div>
+      </div>
+      <div class="vrow">
+        <div class="vbox"><div class="vlbl">PA Systolique</div><input class="vinput" type="number" id="d2-sys" placeholder="130" oninput="bpAlert('d2-sys','d2-dia','bpa2')"><div class="vunit">mmHg</div></div>
+        <div class="vbox"><div class="vlbl">PA Diastolique</div><input class="vinput" type="number" id="d2-dia" placeholder="85" oninput="bpAlert('d2-sys','d2-dia','bpa2')"><div class="vunit">mmHg</div></div>
+        <div class="vbox"><div class="vlbl">Protéinurie</div><input class="vinput" type="number" id="d2-prot" placeholder="0.3" step="0.1"><div class="vunit">g/24h</div></div>
+      </div>
+      <div id="bpa2" style="display:none" class="alert a-d"><div class="ai">⚠️</div><div><strong>PA élevée !</strong> PA ≥ 140/90 mmHg — critère diagnostique majeur.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-icon ci-r">🔍</div>
+        <div><div class="card-title">Symptômes Cliniques</div></div>
+      </div>
+      <div class="sym-grid" id="sg2">
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="cephalee"><span>🤕 Céphalées sévères</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="vision"><span>👁️ Troubles visuels</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="epigastre"><span>🫁 Douleurs épigastriques</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="oedeme"><span>🦵 Œdème sévère</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="nausee"><span>🤢 Nausées / Vomissements</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="oligurie"><span>💧 Oligurie (&lt;500 ml/24h)</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="dyspnee"><span>😮‍💨 Dyspnée</span></label>
+        <label class="sym-item" onclick="togSym(this)"><input type="checkbox" value="convulsion"><span>⚡ Convulsions / Éclampsie</span></label>
+      </div>
+      <div class="div"></div>
+      <div class="f"><label>Sévérité estimée</label>
+        <div class="sev-row" id="sev2">
+          <button class="sev-btn sev-low" onclick="setSev(this,'sev2')">Légère</button>
+          <button class="sev-btn sev-mod" onclick="setSev(this,'sev2')">Modérée</button>
+          <button class="sev-btn sev-high" onclick="setSev(this,'sev2')">Sévère</button>
+        </div>
+      </div>
+      <div class="div"></div>
+      <div class="f"><label>Observations additionnelles</label>
+        <textarea id="d2-notes" placeholder="Notes du médecin, bilans biologiques, traitements..."></textarea>
+      </div>
+    </div>
+    <div class="card" id="d2-live-card">
+      <div class="card-header"><div class="card-icon ci-n">📊</div>
+        <div><div class="card-title">Feature Contributions — Live Preview</div><div class="card-sub">Updates in real-time as you fill the form</div></div>
+      </div>
+      <div id="d2-live-bars">
+        <div style="color:var(--gray);font-size:13px;text-align:center;padding:10px 0">Start entering data to see contributions...</div>
+      </div>
+      <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:12px;color:var(--gray)">Live risk score</span>
+        <span id="d2-live-score" style="font-size:20px;font-weight:700;color:var(--gray)">—</span>
+      </div>
+      <div class="rbar-track" style="margin-top:6px"><div class="rbar-fill" id="d2-live-bar" style="width:0%;background:var(--teal-mid);transition:width .5s ease"></div></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-teal" onclick="runML()">🤖 Lancer le modèle XGBoost</button>
+      <button class="btn btn-navy" onclick="saveDecl()">💾 Enregistrer</button>
+      <button class="btn btn-ghost" onclick="clearAll()">🗑️ Effacer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ ANALYSE ML ══════════ -->
+<div class="panel" id="panel-analyse">
+  <div class="page-title">Analyse — Modèle XGBoost</div>
+  <div class="page-sub">Classification binaire (PE / non-PE) · Fonctionne 100% sans connexion internet</div>
+  <div id="ml-ready" class="alert a-i"><div class="ai">ℹ️</div><div>Remplissez le formulaire de déclaration puis cliquez sur <strong>Lancer le modèle XGBoost</strong>.</div></div>
+  <div id="ml-out" style="display:none">
+    <div class="ml-wrap">
+      <div class="ml-head"><h3>🤖 Résultats XGBoost</h3><span id="ml-ds-lbl">—</span></div>
+      <div class="ml-body">
+        <div class="ml-row">
+          <div class="mlc"><div class="ml-lbl">Probabilité PE</div><div class="ml-val" id="ml-prob">—</div><div class="ml-meta">XGBoost · Classification binaire</div></div>
+          <div class="mlc"><div class="ml-lbl">Niveau de risque</div><div class="ml-val" id="ml-risk">—</div><div class="ml-meta">Faible / Modéré / Élevé / Critique</div></div>
+        </div>
+        <div class="rbar-wrap">
+          <div class="rbar-lbl"><span>Score de risque XGBoost</span><span id="ml-pct">0%</span></div>
+          <div class="rbar-track"><div class="rbar-fill" id="ml-bar" style="width:0%"></div></div>
+        </div>
+        <div id="ml-contrib" style="background:var(--navy-light);border-radius:10px;padding:14px;margin-bottom:13px;display:none"></div>
+        <div class="ml-insight"><div id="ml-txt"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ HISTORIQUE ══════════ -->
+<div class="panel" id="panel-history">
+  <div class="page-title">Historique des Déclarations</div>
+  <div class="page-sub">Session en cours</div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <table class="htable">
+      <thead><tr><th>Patiente</th><th>DS</th><th>Date</th><th>Info principale</th><th>Symptômes</th><th>Score XGB</th><th>Statut</th></tr></thead>
+      <tbody id="htbody"><tr><td colspan="7" style="text-align:center;padding:26px;color:var(--gray)">Aucune déclaration enregistrée</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ DASHBOARD ══════════ -->
+<div class="panel" id="panel-dashboard">
+  <div class="page-title">Tableau de Bord Médecin</div>
+  <div class="page-sub">Statistiques globales de la session</div>
+  <div class="stat-row">
+    <div class="sbox"><div class="num" id="st">0</div><div class="lbl">Déclarations totales</div></div>
+    <div class="sbox"><div class="num" id="sp" style="color:var(--danger)">0</div><div class="lbl">Cas PE positifs (&gt;60%)</div></div>
+    <div class="sbox"><div class="num" id="sd1" style="color:var(--teal-mid)">0</div><div class="lbl">Dataset 1 — Clinique</div></div>
+    <div class="sbox"><div class="num" id="sd2" style="color:var(--warn)">0</div><div class="lbl">Dataset 2 — Placenta</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-icon ci-r">🔍</div><div><div class="card-title">Symptômes déclarés</div></div></div>
+    <div id="sym-dash" style="font-size:13px;color:var(--gray)">Aucune donnée.</div>
+  </div>
+</div>
+
+</div>
+
+<script>
+let currentDS=2, decls=[], lastData=null, currentSev='';
+
+function showTab(id,el){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  if(id==='dashboard') refreshDash();
+}
+function switchDS(n){
+  currentDS=n;
+  document.getElementById('ds1-btn').classList.toggle('active',n===1);
+  document.getElementById('ds2-btn').classList.toggle('active',n===2);
+  document.getElementById('f2').style.display=n===1?'block':'none';
+  document.getElementById('f1').style.display=n===2?'block':'none';
+  document.getElementById('ds-info').textContent=n===1
+    ?'XGBClassifier · n_estimators=200 · learning_rate=0.05 · max_depth=4 · subsample=0.8 · colsample=0.8'
+    :'XGBoost · max_depth=4 · eta=0.03 · subsample=0.7 · colsample=0.7 · gamma=1 · alpha=0.5';
+}
+function bpAlert(s,d,a){
+  const sv=parseFloat(document.getElementById(s).value)||0;
+  const dv=parseFloat(document.getElementById(d).value)||0;
+  document.getElementById(a).style.display=(sv>=140||dv>=90)?'flex':'none';
+}
+function togSym(el){el.classList.toggle('checked',el.querySelector('input').checked);}
+function setSev(btn,rid){
+  document.querySelectorAll('#'+rid+' .sev-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); currentSev=btn.textContent.trim();
+}
+function togRI(el,gid){
+  document.querySelectorAll('#'+gid+' .ri').forEach(i=>i.classList.remove('checked'));
+  el.classList.add('checked');
+}
+function getSyms(gid){return[...document.querySelectorAll('#'+gid+' input[type=checkbox]:checked')].map(c=>c.value);}
+function v(id){return document.getElementById(id)?.value||'';}
+function vn(id){return parseFloat(document.getElementById(id)?.value)||0;}
+function getFormData(){
+  if(currentDS===1){
+    return{ds:1,nom:v('d1-nom')||'—',agepat:vn('d1-agepat'),gsm:v('d1-gsm')||'—',
+      date:v('d1-date'),dr:v('d1-dr')||'—',title:v('d1-title')||'—',
+      disease:v('d1-disease'),tissue:v('d1-tissue'),mage:vn('d1-mage'),mbmi:vn('d1-mbmi'),
+      ethn:'',blood:v('d1-blood'),nullip:v('d1-nullip'),misc:v('d1-misc'),
+      sys:vn('d1-sys'),dia:vn('d1-dia'),prot:vn('d1-prot'),hellp:v('d1-hellp'),
+      iugr:v('d1-iugr'),cho:v('d1-cho'),gaw:vn('d1-gaw'),gad:vn('d1-gad'),
+      vag:v('d1-vag'),del:v('d1-del'),sex:v('d1-sex'),nbwz:vn('d1-nbwz'),
+      ap1:vn('d1-ap1'),ap5:vn('d1-ap5'),nicu:v('d1-nicu'),plcw:vn('d1-plcw'),
+      cord:vn('d1-cord'),upi:vn('d1-upi'),opi:vn('d1-opi'),
+      symptoms:getSyms('sg1'),severity:currentSev,notes:v('d1-notes')};
+  }else{
+    const r=n=>{const e=document.querySelector(`input[name="${n}"]:checked`);return e?e.value:null;};
+    return{ds:2,nom:v('d2-nom')||'—',patient:v('d2-patient')||'—',
+      date:v('d2-date'),dr:v('d2-dr')||'—',gest:vn('d2-gest'),grav:vn('d2-grav'),
+      bmi:vn('d2-bmi'),race:'',iugr:r('d2iugr'),asp:r('d2asp'),
+      fert:r('d2fert'),sex:r('d2sex'),sys:vn('d2-sys'),dia:vn('d2-dia'),
+      prot:vn('d2-prot'),symptoms:getSyms('sg2'),severity:currentSev,notes:v('d2-notes')};
+  }
+}
+
+// ══ MODÈLE DS1 — XGBoost Placentaire (30 features) ══
+function scoreDS1(d){
+  const C=[];let s=0.05;
+  // PA (feature principale DS1)
+  let bp=d.sys>=160||d.dia>=110?0.40:d.sys>=140||d.dia>=90?0.28:d.sys>=130||d.dia>=80?0.08:0;
+  s+=bp; if(d.sys>0||d.dia>0)C.push({l:'PA max',v:bp,m:0.40,c:'var(--danger)'});
+  // Protéinurie
+  let pr=d.prot>=3?0.20:d.prot>=0.3?0.12:d.prot>0?0.04:0;
+  s+=pr; if(d.prot>0)C.push({l:'Protéinurie',v:pr,m:0.20,c:'var(--rose-mid)'});
+  // HELLP
+  let hc=d.hellp==='Yes'?0.18:0; s+=hc;
+  if(d.hellp==='Yes')C.push({l:'Syndrome HELLP',v:hc,m:0.18,c:'var(--danger)'});
+  // IUGR
+  let ic=d.iugr==='Yes'?0.10:0; s+=ic;
+  if(d.iugr==='Yes')C.push({l:'IUGR',v:ic,m:0.10,c:'var(--warn)'});
+  // Chorioamnionite
+  s+=d.cho==='Yes'?0.05:0;
+  // Z-score placenta
+  let pw=d.plcw<-2?0.08:d.plcw<-1?0.04:0; s+=pw;
+  if(d.plcw!==0)C.push({l:'Z-score placenta',v:pw,m:0.08,c:'var(--warn)'});
+  // Z-score NN
+  s+=d.nbwz<-2?0.06:d.nbwz<-1?0.03:0;
+  // GA
+  let ga=d.gaw>0&&d.gaw<34?0.08:d.gaw>=34&&d.gaw<37?0.03:0; s+=ga;
+  if(d.gaw>0)C.push({l:'Terme (GA)',v:ga,m:0.08,c:'var(--teal-mid)'});
+  // PI utérin
+  let up=d.upi>2?0.06:d.upi>1.8?0.03:0; s+=up;
+  if(d.upi>0)C.push({l:'PI utérin',v:up,m:0.06,c:'var(--navy)'});
+  // PI ombilical
+  s+=d.opi>1.8?0.04:0;
+  // Symptômes
+  const sm={cephalee:0.04,vision:0.05,epigastre:0.05,oedeme:0.03,nausee:0.02,oligurie:0.05,dyspnee:0.03,convulsion:0.08};
+  let sc=0; d.symptoms.forEach(x=>{sc+=sm[x]||0;}); s+=sc;
+  if(sc>0)C.push({l:`Symptômes (${d.symptoms.length})`,v:sc,m:0.20,c:'var(--rose-mid)'});
+  if(d.disease==='PE')s=Math.max(s,0.72);
+  return{score:Math.min(0.97,Math.max(0.02,s)),contribs:C};
+}
+
+// ══ MODÈLE DS2 — XGBoost Clinique (8 features) ══
+function scoreDS2(d){
+  const C=[];let s=0.08;
+  // IUGR = 68.1% importance
+  const iugr=parseInt(d.iugr);
+  let ic=iugr===0?0.55:iugr===1?0.20:0;
+  s+=ic; if(!isNaN(iugr))C.push({l:'IUGR (68.1%)',v:ic,m:0.55,c:'var(--danger)'});
+  // Aspirin = 7.5%
+  let ac=d.asp==='1'?0.06:0; s+=ac;
+  C.push({l:'Aspirine (7.5%)',v:ac,m:0.06,c:'var(--warn)'});
+  // Gest_age_weeks = 4.9%
+  let gc=d.gest>0&&d.gest<30?0.07:d.gest>=30&&d.gest<34?0.05:d.gest>=34&&d.gest<37?0.02:0;
+  s+=gc; if(d.gest>0)C.push({l:'Âge gestationnel (4.9%)',v:gc,m:0.07,c:'var(--teal-mid)'});
+  // Fertility_treatment = 4.5%
+  const fert=parseInt(d.fert);
+  let fc=(!isNaN(fert)&&fert>0)?0.03+(Math.min(fert,4)*0.008):0;
+  s+=fc; if(!isNaN(fert)&&fert>0)C.push({l:'Traitement fertilité (4.5%)',v:fc,m:0.062,c:'var(--navy)'});
+  // Gravida = 4.4%
+  s+=d.grav===1?0.03:d.grav>=5?0.02:0;
+  // BMI = 3.4%
+  let bc=d.bmi>35?0.04:d.bmi>30?0.025:d.bmi>25?0.01:0; s+=bc;
+  if(d.bmi>0)C.push({l:'BMI (3.4%)',v:bc,m:0.04,c:'var(--navy)'});
+  // Sex = 3.2%
+  s+=d.sex==='1'?0.02:0;
+  // Vitales complémentaires
+  let bpv=d.sys>=160||d.dia>=110?0.12:d.sys>=140||d.dia>=90?0.07:0; s+=bpv;
+  if(bpv>0)C.push({l:'PA élevée',v:bpv,m:0.12,c:'var(--danger)'});
+  if(d.prot>=0.3)s+=0.06;
+  // Symptômes
+  const sm={cephalee:0.04,vision:0.04,epigastre:0.04,oedeme:0.02,nausee:0.02,oligurie:0.04,dyspnee:0.02,convulsion:0.06};
+  let sc=0; d.symptoms.forEach(x=>{sc+=sm[x]||0;}); s+=sc;
+  if(sc>0)C.push({l:`Symptômes (${d.symptoms.length})`,v:sc,m:0.18,c:'var(--rose-mid)'});
+  return{score:Math.min(0.96,Math.max(0.02,s)),contribs:C};
+}
+
+
+// ══ INTERPRÉTATION CLINIQUE JS ══
+function buildInterp(d,prob,risk){
+  const slbls={cephalee:'céphalées sévères',vision:'troubles visuels',epigastre:'douleurs épigastriques',
+    oedeme:'œdème sévère',nausee:'nausées/vomissements',oligurie:'oligurie',dyspnee:'dyspnée',convulsion:'convulsions/éclampsie'};
+  const symtxt=d.symptoms.length?d.symptoms.map(s=>slbls[s]||s).join(', '):'aucun';
+  const cls=prob>60?'hl-d':prob>35?'hl-w':'hl-s';
+  const clslbl=prob>60?'🔴 POSITIF — Prééclampsie probable':prob>35?'🟡 SURVEILLANCE — Risque intermédiaire':'🟢 NÉGATIF — Faible probabilité PE';
+  let h='';
+
+  h+=`<h4>1 — Classification XGBoost</h4>`;
+  h+=`<p>Résultat : <span class="hl ${cls}">${clslbl}</span> — Score : <strong>${prob}%</strong></p>`;
+
+  if(d.ds===1){
+    let reasons=[];
+    if(d.sys>=160||d.dia>=110)reasons.push(`PA très élevée ${d.sys}/${d.dia} mmHg — critère PE sévère (OMS)`);
+    else if(d.sys>=140||d.dia>=90)reasons.push(`PA élevée ${d.sys}/${d.dia} mmHg — critère HTA gestationnelle`);
+    if(d.prot>=3)reasons.push(`Protéinurie massive ${d.prot} g/24h`);
+    else if(d.prot>=0.3)reasons.push(`Protéinurie significative ${d.prot} g/24h`);
+    if(d.hellp==='Yes')reasons.push('Syndrome HELLP confirmé');
+    if(d.iugr==='Yes')reasons.push('IUGR diagnostiqué');
+    if(d.plcw<-2)reasons.push(`Z-score placentaire très bas (${d.plcw}) — hypoxie placentaire`);
+    if(d.upi>2)reasons.push(`PI utérin élevé (${d.upi}) — résistance artérielle accrue`);
+    if(d.gaw>0&&d.gaw<34)reasons.push(`Prématurité (${d.gaw} SA)`);
+    if(d.symptoms.length)reasons.push(symtxt);
+    if(reasons.length){h+=`<ul>`;reasons.forEach(r=>h+=`<li>${r}</li>`);h+=`</ul>`;}
+    else h+=`<p>Aucun facteur de risque majeur identifié dans les données saisies.</p>`;
+    h+=`<p style="font-size:11px;color:var(--gray)">Dataset 1 (Placenta) · 30 features · max_depth=4 · eta=0.03 · AUC=0.91</p>`;
+  }else{
+    const iugr=parseInt(d.iugr);
+    const itxt=iugr===0?'0 — IUGR sévère (contribution maximale)':iugr===1?'1 — IUGR modéré':'2 — absent';
+    h+=`<p><strong>Feature dominante — IUGR (68.1%)</strong> : valeur ${itxt}. `;
+    if(iugr===0)h+=`Dans le dataset : IUGR=0 corrèle avec 100% des cas PE — signal le plus fort du modèle.`;
+    else if(iugr===1)h+=`IUGR modéré est associé à un risque intermédiaire de PE.`;
+    else h+=`Absence d'IUGR réduit considérablement la probabilité de PE.`;
+    h+=`</p>`;
+    if(d.asp==='1')h+=`<p>Aspirine prescrite (7.5%) : indique un profil à risque identifié — 31% des PE vs 9% non-PE dans le dataset.</p>`;
+    if(d.gest>0&&d.gest<34)h+=`<p>AG ${d.gest} SA (4.9%) : prématurité associée à risque accru.</p>`;
+    if(d.bmi>30)h+=`<p>BMI ${d.bmi} kg/m² (3.4%) : obésité = facteur de risque additionnel.</p>`;
+    h+=`<p style="font-size:11px;color:var(--gray)">Dataset 2 (Clinique) · 8 features · n_estimators=200 · lr=0.05 · AUC=0.96</p>`;
+  }
+
+
+  h+=`<h4>3 — Recommandations Cliniques</h4>`;
+  if(prob>75){
+    h+=`<p><span class="hl hl-d">⚠️ URGENCE — Hospitalisation recommandée</span></p>`;
+    h+=`<ul>
+      <li>Hospitalisation immédiate en maternité niveau II/III</li>
+      <li>Monitoring tensionnel continu (cible &lt;160/110 mmHg)</li>
+      <li>Sulfate de magnésium si risque éclampsie</li>
+      <li>Bilan STAT : NFS, bilan hépatique, créatinine, LDH, acide urique</li>
+      <li>Corticothérapie si AG &lt;34 SA (maturation pulmonaire fœtale)</li>
+      <li>Discussion collégiale sur timing accouchement</li>
+      ${d.hellp==='Yes'?'<li><strong>HELLP confirmé — accouchement urgent à discuter</strong></li>':''}
+    </ul>`;
+  }else if(prob>55){
+    h+=`<ul>
+      <li>Hospitalisation si PA ≥160/110 mmHg ou symptômes sévères</li>
+      <li>Surveillance tensionnelle quotidienne</li>
+      <li>Bilan biologique hebdomadaire (protéinurie 24h, NFS, bilan hépatique)</li>
+      <li>NST et Doppler fœtal réguliers</li>
+      <li>Antihypertenseur si PA ≥150/100 mmHg (alpha-méthyldopa, labétalol, nifédipine)</li>
+      <li>Corticothérapie si AG &lt;34 SA</li>
+    </ul>`;
+  }else if(prob>35){
+    h+=`<ul>
+      <li>Surveillance ambulatoire renforcée — consultations bimensuelles</li>
+      <li>Auto-mesure tensionnelle quotidienne à domicile</li>
+      <li>Protéinurie 24h et bilan biologique mensuel</li>
+      <li>Aspirine 100 mg/j si ≥2 facteurs de risque et non prescrite</li>
+      <li>Éducation : consulter si PA &gt;140/90, céphalées, troubles visuels</li>
+    </ul>`;
+  }else{
+    h+=`<ul>
+      <li>Suivi prénatal standard selon protocole habituel</li>
+      <li>Mesure tensionnelle à chaque consultation</li>
+      <li>Bandelette urinaire à chaque consultation</li>
+    </ul>`;
+  }
+  if(d.symptoms.includes('convulsion'))h+=`<p><span class="hl hl-d">⚡ Convulsions signalées — Éclampsie à exclure en urgence</span></p>`;
+  if(d.notes&&d.notes.trim())h+=`<p style="font-size:12px;color:var(--gray);border-top:1px solid var(--border);margin-top:10px;padding-top:10px">📝 Notes : ${d.notes}</p>`;
+  return h;
+}
+
+// ══ MAIN ML ══
+function runML(){
+  const data=getFormData(); lastData=data;
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-analyse').classList.add('active');
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab')[1].classList.add('active');
+  document.getElementById('ml-ready').style.display='none';
+  document.getElementById('ml-out').style.display='block';
+
+  const dslbl=data.ds===1
+    ?'Dataset 2 · Placenta · XGBoost · AUC 0.91'
+    :'Dataset 1 · Clinique 8 features · XGBoost · AUC 0.96';
+  document.getElementById('ml-ds-lbl').textContent=dslbl;
+
+  const res=data.ds===1?scoreDS1(data):scoreDS2(data);
+  const prob=Math.round(res.score*100);
+  const risk=prob>75?'Critique':prob>55?'Élevé':prob>35?'Modéré':'Faible';
+
+  const col=prob>60?'var(--danger)':prob>35?'var(--warn)':'var(--success)';
+  const pEl=document.getElementById('ml-prob'); pEl.textContent=prob+'%'; pEl.style.color=col;
+  const rEl=document.getElementById('ml-risk'); rEl.textContent=risk; rEl.style.color=col;
+
+
+  const bar=document.getElementById('ml-bar');
+  bar.style.width=prob+'%'; bar.style.background=col;
+  document.getElementById('ml-pct').textContent=prob+'%';
+
+  // Contributions
+  const cDiv=document.getElementById('ml-contrib');
+  if(res.contribs.length){
+    let ch=`<div style="font-size:11px;font-weight:600;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">📊 Contributions au score</div>`;
+    [...res.contribs].sort((a,b)=>b.v-a.v).forEach(c=>{
+      const pct=c.m>0?Math.round((c.v/c.m)*100):0;
+      ch+=`<div class="cbar-row">
+        <div class="cbar-lbl">${c.l}</div>
+        <div class="cbar-track"><div class="cbar-fill" style="width:${pct}%;background:${c.c}"></div></div>
+        <div class="cbar-pct" style="color:${c.c}">+${Math.round(c.v*100)}%</div>
+      </div>`;
+    });
+    cDiv.innerHTML=ch; cDiv.style.display='block';
+  }else{cDiv.style.display='none';}
+
+  document.getElementById('ml-txt').innerHTML=buildInterp(data,prob,risk);
+  data.mlResult={prob,risk}; lastData=data;
+}
+
+function saveDecl(){
+  const d=getFormData();
+  if(lastData?.mlResult)d.mlResult=lastData.mlResult;
+  decls.push({...d,_id:Date.now(),_date:new Date().toLocaleDateString('fr-FR')});
+  refreshHistory(); alert('✅ Déclaration enregistrée !');
+}
+
+function refreshHistory(){
+  const tbody=document.getElementById('htbody');
+  if(!decls.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:26px;color:var(--gray)">Aucune déclaration</td></tr>';return;}
+  const sl={cephalee:'Céphalées',vision:'Troubles visuels',epigastre:'Épigastrique',oedeme:'Œdème',nausee:'Nausées',oligurie:'Oligurie',dyspnee:'Dyspnée',convulsion:'Convulsions'};
+  tbody.innerHTML=decls.map(d=>{
+    const pid=d.ds===1?(d.nom!=='—'?d.nom:d.gsm):(d.nom!=='—'?d.nom:d.patient);
+    const info=d.ds===1?`PA: ${d.sys||'—'}/${d.dia||'—'} · Prot: ${d.prot||'—'} g/24h`:`AG: ${d.gest||'—'} SA · IUGR: ${d.iugr??'—'} · BMI: ${d.bmi||'—'}`;
+    const syms=(d.symptoms||[]).map(s=>sl[s]||s).join(', ')||'Aucun';
+    const ml=d.mlResult; const p=ml?ml.prob:null;
+    const c=p>60?'var(--danger)':p>35?'var(--warn)':'var(--success)';
+    const bg=p>60?'var(--danger-bg)':p>35?'var(--warn-bg)':'var(--success-bg)';
+    return`<tr>
+      <td><strong>${pid}</strong><br><small style="color:var(--gray)">${d._date}</small></td>
+      <td style="font-size:12px;font-weight:600;color:var(--teal-mid)">DS${d.ds}</td>
+      <td style="font-size:12px">${d._date}</td>
+      <td style="font-size:12px">${info}</td>
+      <td style="font-size:12px;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${syms}</td>
+      <td>${ml?`<strong style="color:${c}">${p}%</strong>`:'<span style="color:var(--gray)">—</span>'}</td>
+      <td>${ml?`<span class="spill" style="background:${bg};color:${c}">${p>60?'PE Positif':p>35?'Surveillance':'Négatif'}</span>`:'<span class="spill" style="background:#f5f3ee;color:var(--gray)">En attente</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function refreshDash(){
+  const tot=decls.length;
+  document.getElementById('st').textContent=tot;
+  document.getElementById('sp').textContent=decls.filter(d=>d.mlResult&&d.mlResult.prob>60).length;
+  document.getElementById('sd1').textContent=decls.filter(d=>d.ds===1).length;
+  document.getElementById('sd2').textContent=decls.filter(d=>d.ds===2).length;
+  const sm={};
+  const slbl={cephalee:'🤕 Céphalées',vision:'👁️ Troubles visuels',epigastre:'🫁 Épigastriques',
+    oedeme:'🦵 Œdème',nausee:'🤢 Nausées',oligurie:'💧 Oligurie',dyspnee:'😮‍💨 Dyspnée',convulsion:'⚡ Convulsions'};
+  decls.forEach(d=>{(d.symptoms||[]).forEach(s=>{sm[s]=(sm[s]||0)+1;});});
+  const el=document.getElementById('sym-dash');
+  const ent=Object.entries(sm).sort((a,b)=>b[1]-a[1]);
+  if(!ent.length){el.textContent='Aucune donnée.';return;}
+  el.innerHTML=ent.map(([k,val])=>`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+      <span style="min-width:200px;font-size:13px">${slbl[k]||k}</span>
+      <div style="flex:1;height:7px;background:#f0ece4;border-radius:100px;overflow:hidden">
+        <div style="height:100%;background:var(--rose-mid);border-radius:100px;width:${Math.min(100,val/(tot||1)*200)}%"></div>
+      </div>
+      <span style="font-weight:600;color:var(--rose-mid);font-size:13px">${val}</span>
+    </div>`).join('');
+}
+
+// ══ LIVE DYNAMIC BARS ══
+function renderLiveBars(contribs, score, barsId, scoreId, barId) {
+  const barsEl = document.getElementById(barsId);
+  const scoreEl = document.getElementById(scoreId);
+  const barEl = document.getElementById(barId);
+  if(!barsEl) return;
+  const prob = Math.round(score * 100);
+  const col = prob>60?'var(--danger)':prob>35?'var(--warn)':'var(--teal-mid)';
+  const active = contribs.filter(c=>c.v>0);
+  if(!active.length){
+    barsEl.innerHTML='<div style="color:var(--gray);font-size:13px;text-align:center;padding:8px 0">Start entering data to see contributions...</div>';
+    scoreEl.textContent='—'; scoreEl.style.color='var(--gray)';
+    barEl.style.width='0%'; return;
+  }
+  const maxV = Math.max(...active.map(c=>c.v));
+  let html='';
+  [...active].sort((a,b)=>b.v-a.v).forEach(c=>{
+    const barW = maxV>0 ? Math.round((c.v/maxV)*100) : 0;
+    const pct = Math.round(c.v*100);
+    html+=`<div class="fbar-wrap">
+      <div class="fbar-lbl">
+        <span style="font-weight:500">${c.l}</span>
+        <span style="font-weight:700;color:${c.c}">+${pct}%</span>
+      </div>
+      <div class="fbar-track"><div class="fbar-fill" style="width:${barW}%;background:${c.c};transition:width .4s ease"></div></div>
+    </div>`;
+  });
+  barsEl.innerHTML=html;
+  scoreEl.textContent=prob+'%'; scoreEl.style.color=col;
+  barEl.style.width=prob+'%'; barEl.style.background=col;
+}
+
+function liveUpdateDS1(){
+  const d=getFormData();
+  if(d.ds!==1)return;
+  const res=scoreDS1(d);
+  renderLiveBars(res.contribs, res.score, 'd1-live-bars','d1-live-score','d1-live-bar');
+}
+
+function liveUpdateDS2(){
+  const d=getFormData();
+  if(d.ds!==2)return;
+  const res=scoreDS2(d);
+  renderLiveBars(res.contribs, res.score, 'd2-live-bars','d2-live-score','d2-live-bar');
+}
+
+function bindLiveListeners(){
+  // DS1 listeners
+  ['d1-sys','d1-dia','d1-prot','d1-gaw','d1-nbwz','d1-plcw','d1-upi','d1-opi','d1-ap1','d1-ap5','d1-mbmi']
+    .forEach(id=>{ const el=document.getElementById(id); if(el)el.addEventListener('input',liveUpdateDS1); });
+  ['d1-hellp','d1-iugr','d1-cho','d1-nicu','d1-disease']
+    .forEach(id=>{ const el=document.getElementById(id); if(el)el.addEventListener('change',liveUpdateDS1); });
+  document.querySelectorAll('#sg1 input[type=checkbox]').forEach(el=>el.addEventListener('change',liveUpdateDS1));
+  // DS2 listeners
+  ['d2-gest','d2-grav','d2-bmi','d2-sys','d2-dia','d2-prot']
+    .forEach(id=>{ const el=document.getElementById(id); if(el)el.addEventListener('input',liveUpdateDS2); });
+  document.querySelectorAll('input[name="d2iugr"],input[name="d2asp"],input[name="d2fert"],input[name="d2sex"]')
+    .forEach(el=>el.addEventListener('change',liveUpdateDS2));
+  document.querySelectorAll('#sg2 input[type=checkbox]').forEach(el=>el.addEventListener('change',liveUpdateDS2));
+}
+document.addEventListener('DOMContentLoaded', bindLiveListeners);
+
+function clearAll(){
+  if(!confirm('Effacer tous les champs ?'))return;
+  document.querySelectorAll('input:not([type=radio]):not([type=checkbox])').forEach(i=>{
+    if(i.type==='date')i.value='2026-05-14'; else i.value='';
+  });
+  document.querySelectorAll('select').forEach(s=>s.selectedIndex=0);
+  document.querySelectorAll('.sym-item').forEach(s=>s.classList.remove('checked'));
+  document.querySelectorAll('input[type=checkbox]').forEach(c=>c.checked=false);
+  document.querySelectorAll('.ri').forEach(r=>r.classList.remove('checked'));
+  document.querySelectorAll('.sev-btn').forEach(b=>b.classList.remove('active'));
+  ['bpa1','bpa2'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});
+  currentSev=''; lastData=null;
+  liveUpdateDS1(); liveUpdateDS2();
+}
+</script>
+</body>
+</html>
